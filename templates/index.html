@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>House Price Prediction</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: linear-gradient(135deg, #6a82fb 0%, #fc5c7d 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; }
+        .header { text-align: center; color: white; margin-bottom: 30px; }
+        .main-card { background: white; border-radius: 20px; padding: 40px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+        .section-title { font-size: 1.4em; color: #6a82fb; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 2px solid #6a82fb; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { font-weight: 600; margin-bottom: 8px; color: #333; }
+        .form-group input, .form-group select { padding: 12px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 1em; }
+        .checkbox-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+        .checkbox-group { display: flex; align-items: center; gap: 10px; padding: 10px; background: #f8f9fa; border-radius: 8px; }
+        .predict-btn { width: 100%; padding: 15px; background: linear-gradient(135deg, #6a82fb 0%, #fc5c7d 100%); color: white; border: none; border-radius: 10px; font-size: 1.2em; cursor: pointer; margin-top: 30px; }
+        .result-section { margin-top: 30px; padding: 30px; background: linear-gradient(135deg, #fc5c7d 0%, #6a82fb 100%); border-radius: 15px; color: white; display: none; text-align: center; }
+        .result-section.show { display: block; }
+        .price-display { font-size: 3em; font-weight: bold; margin-top: 10px; }
+        .error-message { background: #f44336; color: white; padding: 15px; border-radius: 10px; margin-top: 20px; display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header"><h1>🏠House Price Prediction</h1></div>
+        <div class="main-card">
+            <form id="predictionForm">
+                <div class="form-section">
+                    <h2 class="section-title">📍 Location & Property Details</h2>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>City</label>
+                            <select name="city" id="city" required>
+                                <option value="">Select City</option>
+                                {% for city in cities %}
+                                    <option value="{{ city }}">{{ city }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Locality</label>
+                            <select name="locality" id="locality" required>
+                                <option value="">Select a City First</option>
+                            </select>
+                        </div>
+                        <div class="form-group"><label>Area (sq ft)</label><input type="number" name="area" required value="1200"></div>
+                        <div class="form-group"><label>Bedrooms</label><input type="number" name="bedrooms" required value="2"></div>
+                        <div class="form-group">
+                            <label>Property Status</label>
+                            <select name="resale"><option value="0">New Property</option><option value="1">Resale</option></select>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-section">
+                    <h2 class="section-title">✨ Amenities</h2>
+                    <div class="checkbox-grid">
+                        <div class="checkbox-group"><input type="checkbox" name="gymnasium"><label>Gymnasium</label></div>
+                        <div class="checkbox-group"><input type="checkbox" name="swimmingpool"><label>Swimming Pool</label></div>
+                        <div class="checkbox-group"><input type="checkbox" name="carparking"><label>Car Parking</label></div>
+                        <div class="checkbox-group"><input type="checkbox" name="liftavailable"><label>Lift Available</label></div>
+                        <div class="checkbox-group"><input type="checkbox" name="24x7security"><label>24x7 Security</label></div>
+                    </div>
+                </div>
+                <button type="submit" class="predict-btn">🎯 Predict House Price</button>
+            </form>
+            <div class="error-message" id="errorMessage"></div>
+            <div class="result-section" id="resultSection">
+                <h2>💰 Predicted Property Value</h2>
+                <div class="price-display" id="predictedPrice">₹ 0</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const citySelect = document.getElementById('city');
+        const localitySelect = document.getElementById('locality');
+
+        citySelect.addEventListener('change', async function() {
+            const city = this.value;
+            localitySelect.innerHTML = '<option value="">Loading...</option>';
+
+            if (!city) {
+                localitySelect.innerHTML = '<option value="">Select a City First</option>';
+                return;
+            }
+
+            const response = await fetch('/get_localities', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({city: city})
+            });
+            const localities = await response.json();
+            
+            localitySelect.innerHTML = '<option value="">Select Locality</option>';
+            localities.forEach(loc => {
+                localitySelect.innerHTML += `<option value="${loc}">${loc}</option>`;
+            });
+        });
+
+        document.getElementById('predictionForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const resultSection = document.getElementById('resultSection');
+            const errorMessage = document.getElementById('errorMessage');
+            const predictedPrice = document.getElementById('predictedPrice');
+            resultSection.classList.remove('show');
+            errorMessage.style.display = 'none';
+
+            const formData = new FormData(this);
+            const data = {};
+            formData.forEach((value, key) => { data[key] = value; });
+            document.querySelectorAll('input[type="checkbox"]').forEach(c => { data[c.name] = c.checked ? 1:0; });
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    const formatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 });
+                    predictedPrice.textContent = formatter.format(result.predicted_price);
+                    resultSection.classList.add('show');
+                } else {
+                    errorMessage.textContent = 'Error: ' + result.error;
+                    errorMessage.style.display = 'block';
+                }
+            } catch (error) {
+                errorMessage.textContent = 'Could not connect to the server.';
+                errorMessage.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>
